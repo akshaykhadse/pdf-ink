@@ -27,6 +27,8 @@ export class PdfInkView extends FileView {
 	private fullscreen = false;
 	/** A link target that arrived before the document was open. */
 	private pendingSubpath: string | null = null;
+	/** Bumped by each restore or link, so an older one stops nudging the scroll. */
+	private restoreRun = 0;
 	/** True while the remembered position is being restored after opening. */
 	private restoring = false;
 	/** Notes that linked to this PDF at the last backlink scan. */
@@ -129,7 +131,7 @@ export class PdfInkView extends FileView {
 	setEphemeralState(state: any) {
 		const subpath: string | undefined = state?.subpath;
 		if (typeof subpath === "string" && subpath) {
-			if (this.handle) this.handle.goTo(subpath);
+			if (this.handle) this.goTo(this.handle, subpath);
 			else this.pendingSubpath = subpath;
 		}
 		super.setEphemeralState(state);
@@ -188,23 +190,47 @@ export class PdfInkView extends FileView {
 	 * scroll to the top once more): keep asking until the viewer reports the
 	 * wanted spot, correcting for the viewport gap, then leave it alone.
 	 */
-	private restoreWhenLaidOut(handle: ViewerHandle, pos: ReadingPosition, token: number) {
+	private restoreWhenLaidOut(handle: ViewerHandle, pos: ReadingPosition, token: number, onDone?: () => void) {
 		let tries = 0;
+		let settled = 0;
 		let y = pos.y;
 		this.restoring = true;
-		const done = () => (this.restoring = false);
+		const run = ++this.restoreRun;
+		const done = () => {
+			this.restoring = false;
+			onDone?.();
+		};
 		const tick = () => {
-			if (token !== this.openToken || this.handle !== handle) return done();
+			// A newer open or link took over.
+			if (token !== this.openToken || this.handle !== handle || run !== this.restoreRun) return;
 			const got = handle.position();
-			if (got && got.page === pos.page && Math.abs(got.y - pos.y) <= 1) return done();
-			// Already scrolled as far up as it goes: the rest is the viewport gap.
-			if (got && got.page === pos.page && y === 0 && got.y >= pos.y && got.y - pos.y < 30) return done();
-			if (got && got.page === pos.page && Math.abs(got.y - pos.y) < 60) y = Math.max(0, y - (got.y - pos.y));
-			handle.restore({ page: pos.page, y });
-			if (++tries < 25) setTimeout(tick, 120);
+			const there =
+				!!got && got.page === pos.page &&
+				(Math.abs(got.y - pos.y) <= 1 ||
+					// Already scrolled as far up as it goes: the rest is the viewport gap.
+					(y === 0 && got.y >= pos.y && got.y - pos.y < 30));
+			// The pane can still be settling (its width, the fit-width zoom): only stop once the spot holds.
+			if (there && ++settled >= 3) return done();
+			if (!there) {
+				settled = 0;
+				if (got && got.page === pos.page && Math.abs(got.y - pos.y) < 60) y = Math.max(0, y - (got.y - pos.y));
+				handle.restore({ page: pos.page, y });
+			}
+			if (++tries < 30) setTimeout(tick, 120);
 			else done();
 		};
 		setTimeout(tick, 150);
+	}
+
+	/**
+	 * Follows a link's "#page=..&rect=..": a single smooth scroll gets lost when
+	 * the layout changes under it (a fresh pane settling), so this lands with
+	 * the same retries as a restored reading spot, then flashes the target.
+	 */
+	private goTo(handle: ViewerHandle, subpath: string) {
+		const target = handle.linkTarget(subpath);
+		if (!target) return;
+		this.restoreWhenLaidOut(handle, target, this.openToken, () => handle.flashLink(subpath));
 	}
 
 	private unmountViewer() {
@@ -260,7 +286,7 @@ export class PdfInkView extends FileView {
 					if (this.pendingSubpath) {
 						const sub = this.pendingSubpath;
 						this.pendingSubpath = null;
-						setTimeout(() => handle.goTo(sub), 150);
+						this.goTo(handle, sub);
 					} else if (this.restoring && remembered) {
 						// Back to where the reader left this file (the plugin remembers it; EmbedPDF does not).
 						this.restoreWhenLaidOut(handle, remembered, token);

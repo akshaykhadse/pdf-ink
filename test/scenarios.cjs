@@ -8,9 +8,15 @@ const scenario = (name, settings, fn) => scenarios.push({ name, settings, fn });
 
 const open = async (h, settings) => {
 	await h.page.goto("http://test/");
-	const { pdf, ...rest } = settings;
+	const { pdf, link, remembered, ...rest } = settings;
 	await h.page.evaluate((s) => (window.settings = window.normalizeSettings({ ...window.DEFAULT_SETTINGS, autosave: false, ...s })), rest);
-	await h.page.evaluate((u) => window.run(u), pdf ?? "/sample.pdf");
+	if (remembered) await h.page.evaluate((p) => (window.positions = { "docs/sample.pdf": p }), remembered);
+	// Obsidian opens the file first and passes a followed link's "#page=..&rect=.." right after, before the viewer is ready.
+	if (link) await h.page.evaluate(() => {
+		window.flashes = [];
+		new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { const f = n.classList?.contains("pdf-ink-flash") ? n : n.querySelector?.(".pdf-ink-flash"); if (f) window.flashes.push(f.closest(".pdf-ink-page").dataset.pageIndex); }))).observe(document.body, { childList: true, subtree: true });
+	});
+	await h.page.evaluate(([u, l]) => window.run(u).then(() => l && window.view.setEphemeralState({ subpath: l })), [pdf ?? "/sample.pdf", link]);
 	return h.ready();
 };
 const press = (h, combo) => h.page.evaluate((c) => window.view.scope.press(c), combo);
@@ -442,6 +448,29 @@ scenario("every style, on new and on edited annotations, survives save and reope
 	await compare("undone");
 });
 
+const linkOpens = (name, settings) =>
+	scenario(name, { pdf: "/book.pdf", link: "#page=379&rect=84,219,420,262", ...settings }, async (h) => {
+		// Obsidian's pane settles after the file opens: the width changes while the viewer is getting ready.
+		if (settings.resize) setTimeout(() => h.page.evaluate(() => (document.getElementById("leaf").style.width = "900px")).catch(() => {}), settings.resize);
+		await h.page.waitForTimeout(1500);
+		const flash = await h.page.evaluate(() => window.flashes);
+		await h.page.waitForTimeout(1500);
+		const page = await h.page.evaluate(() => window.view.handle.position()?.page);
+		const box = await h.page.evaluate(() => {
+			const p = document.querySelector('.pdf-ink-page[data-page-index="378"]');
+			const v = document.querySelector(".pdf-ink-viewport").getBoundingClientRect();
+			if (!p) return { first: document.querySelector(".pdf-ink-page")?.dataset.pageIndex, current: window.view.handle?.position() };
+			const top = p.getBoundingClientRect().top + ((842 - 262) / 842) * p.getBoundingClientRect().height;
+			return [Math.round(top - v.top), Math.round(v.height)];
+		});
+		h.check("the link lands on its page (at the top of the view)", page === 379, `page ${page}`);
+		h.check("the linked box flashes", flash.length > 0 && flash.every((f) => f === "378"), JSON.stringify(flash));
+		h.check("the linked box is on screen", Array.isArray(box) && box[0] >= 0 && box[0] < box[1], JSON.stringify(box));
+	});
+linkOpens("a link opens a long PDF at its page and box", {});
+linkOpens("a link wins over the remembered reading spot", { remembered: { page: 12, y: 100 } });
+linkOpens("a link still lands when the pane resizes while opening", { resize: 300 });
+linkOpens("a link still lands when the pane resizes just after opening", { resize: 900 });
 
 (async () => {
 	let failed = false;

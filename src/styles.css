@@ -146,6 +146,8 @@
 	cursor: pointer;
 	box-shadow: none;
 	opacity: 0.8;
+	/* Darken/tint only: the text under the box stays as readable as the page. */
+	mix-blend-mode: multiply;
 }
 
 .pdf-ink-backlink:hover {

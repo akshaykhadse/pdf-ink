@@ -77,8 +77,10 @@ export interface ViewerHandle {
 	save(): Promise<ArrayBuffer>;
 	/** Pushes the settings into the tools (after a settings change). */
 	applySettings(): void;
-	/** Scrolls to "#page=N&rect=..." and flashes the rect. */
-	goTo(subpath: string): void;
+	/** Where "#page=N&rect=..." should scroll to (the rect a little below the top), or null without a page. */
+	linkTarget(subpath: string): ReadingPosition | null;
+	/** Flashes the page or rect of "#page=N&rect=...". */
+	flashLink(subpath: string): void;
 	/** Backlinks changed (a note was edited). */
 	refreshBacklinks(): void;
 	/** The current reading position, or null before the layout exists. */
@@ -339,14 +341,19 @@ function Viewer({ documentId, host, onReady }: ViewerProps & { documentId: strin
 			zoomLevel: () => zoomScope?.getState?.()?.zoomLevel,
 			setZoomLevel: (level) => level !== undefined && zoomScope?.requestZoom?.(level),
 			restore: (pos) => scroll?.scrollToPage?.({ pageNumber: pos.page, pageCoordinates: { x: 0, y: pos.y }, behavior: "instant" }),
-			goTo: (subpath) => {
+			linkTarget: (subpath) => {
+				const sub = parseSubpath(subpath);
+				if (!sub.page) return null;
+				const height = pagesRef.current[sub.page - 1]?.size.height ?? 0;
+				const rect = sub.rect && height ? rectFromParam(sub.rect, height) : null;
+				return { page: sub.page, y: rect ? Math.max(0, Math.round(rect.y - 40)) : 0 };
+			},
+			flashLink: (subpath) => {
 				const sub = parseSubpath(subpath);
 				if (!sub.page) return;
 				const pageIndex = sub.page - 1;
 				const height = pagesRef.current[pageIndex]?.size.height ?? 0;
-				const rect = sub.rect && height ? rectFromParam(sub.rect, height) : null;
-				scroll?.scrollToPage?.({ pageNumber: sub.page, behavior: "smooth", ...(rect ? { pageCoordinates: { x: rect.x, y: Math.max(0, rect.y - 40) } } : {}) });
-				setFlash({ pageIndex, rect, token: Date.now() });
+				setFlash({ pageIndex, rect: sub.rect && height ? rectFromParam(sub.rect, height) : null, token: Date.now() });
 			},
 			save: async () => {
 				// commit() returns at once while another commit runs: wait until nothing is pending.
@@ -546,10 +553,13 @@ function Viewer({ documentId, host, onReady }: ViewerProps & { documentId: strin
 													const r = rectFromParam(b.rect!, pageHeight);
 													if (!r) return null;
 													return (
-														<button
+														// A div, not a <button>: Obsidian (and themes) paint every button with an opaque
+														// background and shadow that beat our class, which hid the linked text.
+														<div
 															key={i}
+															role="button"
 															class="pdf-ink-backlink"
-															style={{ left: r.x * scale, top: r.y * scale, width: r.width * scale, height: r.height * scale, borderColor: settings.backlinkColor }}
+															style={{ left: r.x * scale, top: r.y * scale, width: r.width * scale, height: r.height * scale, color: settings.backlinkColor, borderColor: settings.backlinkColor }}
 															aria-label={`Open ${b.sourcePath}`}
 															title={b.sourcePath}
 															onPointerDown={(e) => e.stopPropagation()}
