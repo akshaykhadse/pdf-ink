@@ -59,6 +59,19 @@ const { start, tinyPng, out, root } = require("./lib.cjs");
 	// --- backlinks drawn on the page
 	const bl = await page.evaluate(() => [...document.querySelectorAll(".pdf-ink-backlink")].map((b) => [b.closest(".pdf-ink-page").dataset.pageIndex, b.title]));
 	check("a note's rect link to the PDF shows as a box on its page", bl.length === 1 && bl[0][0] === "0" && bl[0][1] === "notes/a.md", JSON.stringify(bl));
+	// Obsidian paints every <button> with an opaque grey; the box must not pick that up and hide the text.
+	const fill = await page.evaluate(() => {
+		const st = document.createElement("style");
+		st.textContent = "button:not(.clickable-icon) { background-color: #363636; box-shadow: 0 1px 2px #000; }";
+		document.head.appendChild(st);
+		const b = document.querySelector(".pdf-ink-backlink");
+		const cs = getComputedStyle(b);
+		const out = { tag: b.tagName, bg: cs.backgroundColor, shadow: cs.boxShadow };
+		st.remove();
+		return out;
+	});
+	const alpha = Number((fill.bg.match(/[\d.]+(?=\s*\)$)/) ?? ["1"])[0]);
+	check("a backlink box stays see-through under Obsidian's button styles", fill.tag !== "BUTTON" && fill.shadow === "none" && alpha < 0.2, JSON.stringify(fill));
 	await page.evaluate(() => document.querySelector(".pdf-ink-backlink").click());
 	const opened = await page.evaluate(() => window.opened);
 	check("clicking a backlink opens the note at its line", opened.length === 1 && opened[0][0] === "notes/a.md" && opened[0][1].eState.line === 4, JSON.stringify(opened));

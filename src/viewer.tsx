@@ -546,10 +546,13 @@ function Viewer({ documentId, host, onReady }: ViewerProps & { documentId: strin
 													const r = rectFromParam(b.rect!, pageHeight);
 													if (!r) return null;
 													return (
-														<button
+														// A div, not a <button>: Obsidian (and themes) paint every button with an opaque
+														// background and shadow that beat our class, which hid the linked text.
+														<div
 															key={i}
+															role="button"
 															class="pdf-ink-backlink"
-															style={{ left: r.x * scale, top: r.y * scale, width: r.width * scale, height: r.height * scale, borderColor: settings.backlinkColor }}
+															style={{ left: r.x * scale, top: r.y * scale, width: r.width * scale, height: r.height * scale, color: settings.backlinkColor, borderColor: settings.backlinkColor }}
 															aria-label={`Open ${b.sourcePath}`}
 															title={b.sourcePath}
 															onPointerDown={(e) => e.stopPropagation()}
