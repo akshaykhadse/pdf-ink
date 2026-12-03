@@ -23,6 +23,7 @@ check("rectFromParam accepts swapped corners", JSON.stringify(rectFromParam("110
 check("rectFromParam rejects garbage", rectFromParam("1,2,x,4", 842) === null && rectFromParam("1,2,3", 842) === null);
 check("parseSubpath reads page and rect", JSON.stringify(parseSubpath("#page=3&rect=1,2,3,4")) === JSON.stringify({ page: 3, rect: "1,2,3,4", selection: null }));
 check("parseSubpath tolerates no hash and selection", JSON.stringify(parseSubpath("page=2&selection=1,0,2,5")) === JSON.stringify({ page: 2, rect: null, selection: "1,0,2,5" }));
+check("parseSubpath reads an HTML-escaped &amp;", JSON.stringify(parseSubpath("#page=379&amp;rect=84,219,420,262")) === JSON.stringify({ page: 379, rect: "84,219,420,262", selection: null }));
 check("parseSubpath ignores a bad page", parseSubpath("#page=abc").page === null && parseSubpath(null).page === null);
 check("fillTemplate substitutes and keeps unknowns", fillTemplate("[[{{file}}#page={{page}}&rect={{rect}}|{{text}}]] {{nope}}", { file: "a.pdf", path: "x/a.pdf", page: 2, rect: "1,2,3,4", text: "hi", color: "ff0000" }) === "[[a.pdf#page=2&rect=1,2,3,4|hi]] {{nope}}");
 check("linkText flattens whitespace and link characters", linkText("  a\n b|c [d]  ") === "a b c  d");

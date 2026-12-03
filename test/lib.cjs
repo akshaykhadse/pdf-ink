@@ -73,6 +73,7 @@ function makePdf(pages, inks = 0, sizes = []) {
 }
 fs.writeFileSync(path.join(out, "sample.pdf"), makePdf(3));
 fs.writeFileSync(path.join(out, "long.pdf"), makePdf(30));
+fs.writeFileSync(path.join(out, "book.pdf"), makePdf(400));
 fs.writeFileSync(path.join(out, "mixed.pdf"), makePdf(3, 0, [[595, 842], [842, 595], [420, 595]]));
 fs.writeFileSync(path.join(out, "rotated.pdf"), makePdf(2, 0, [[595, 842, 90], [595, 842]]));
 fs.writeFileSync(path.join(out, "dense.pdf"), makePdf(3, Number(process.env.PDF_INK_PERF_STROKES || 1500)));
@@ -83,6 +84,7 @@ const files = {
 	"/styles.css": [path.join(root, "styles.css"), "text/css"],
 	"/sample.pdf": [path.join(out, "sample.pdf"), "application/pdf"],
 	"/long.pdf": [path.join(out, "long.pdf"), "application/pdf"],
+	"/book.pdf": [path.join(out, "book.pdf"), "application/pdf"],
 	"/mixed.pdf": [path.join(out, "mixed.pdf"), "application/pdf"],
 	"/rotated.pdf": [path.join(out, "rotated.pdf"), "application/pdf"],
 	"/dense.pdf": [path.join(out, "dense.pdf"), "application/pdf"],

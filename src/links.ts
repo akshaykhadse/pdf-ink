@@ -80,7 +80,8 @@ export function parseSubpath(subpath: string | null | undefined): Subpath {
 	const out: Subpath = { page: null, rect: null, selection: null };
 	if (!subpath) return out;
 	const s = subpath.startsWith("#") ? subpath.slice(1) : subpath;
-	for (const part of s.split("&")) {
+	// "&amp;" when the link went through HTML on its way into the note.
+	for (const part of s.replace(/&amp;/gi, "&").split("&")) {
 		const i = part.indexOf("=");
 		if (i < 0) continue;
 		const key = part.slice(0, i).trim().toLowerCase();
